@@ -6,6 +6,11 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
+/**
+ * Response contract for single and paginated {@link Developer} endpoints.
+ * Flattens {@code skills} to sorted skill names, exposes {@code activeProjectCount}
+ * instead of nested {@code Project} graphs, and omits {@code phoneNumber} from public output.
+ */
 public class DeveloperResponseDTO {
 
     private Long id;

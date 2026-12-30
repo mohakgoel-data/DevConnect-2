@@ -1,6 +1,7 @@
 package com.devconnect.DevConnect.repository;
 
 import com.devconnect.DevConnect.model.Developer;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,10 +14,9 @@ import java.util.Optional;
 public interface DeveloperRepository extends JpaRepository<Developer, Long> {
 
     // ─── Methods Inherited from JpaRepository ────────────────────
-    // These are automatically available — no implementation needed:
-    //
     // Developer save(Developer developer)        → INSERT or UPDATE
-    // Optional<Developer> getReferenceById(Long id)      → SELECT WHERE id = ?
+    // Developer saveAndFlush(Developer dev)      → INSERT or UPDATE + immediate flush
+    // Optional<Developer> findById(Long id)      → SELECT WHERE id = ?
     // List<Developer> findAll()                  → SELECT * FROM developers
     // Page<Developer> findAll(Pageable pageable) → paginated SELECT
     // void deleteById(Long id)                   → DELETE WHERE id = ?
@@ -24,49 +24,65 @@ public interface DeveloperRepository extends JpaRepository<Developer, Long> {
     // long count()                               → SELECT COUNT(*)
     // void deleteAll()                           → DELETE all rows
 
-
     // ─── Derived Query Methods ────────────────────────────────────
-    // Spring reads the method NAME and generates SQL automatically.
-    // This is called "Query Method Derivation".
 
     /**
-     * Derived query: SELECT * FROM developers WHERE email = ?
-     * Spring parses: findBy → WHERE, Email → email column
+     * Derived query: find developer by email address.
      */
     Optional<Developer> findByEmail(String email);
 
-
     /**
-     * Derived query: SELECT * FROM developers WHERE phone_number = ?
-     * Spring parses: findBy → WHERE, Email → email column
+     * Derived query: find developer by phone number.
      */
     Optional<Developer> findByPhoneNumber(String phoneNumber);
 
     /**
-    * SELECT COUNT(*) FROM developers WHERE email = ? OR phone_number = ?
+     * Derived existence checks for uniqueness rules on create and update.
      */
-    public boolean existsByEmailOrPhoneNumber(String email, String phoneNumber);
+    boolean existsByEmail(String email);
 
+    boolean existsByPhoneNumber(String phoneNumber);
+
+    boolean existsByEmailAndDeveloperIdNot(String email, Long developerId);
+
+    boolean existsByPhoneNumberAndDeveloperIdNot(String phoneNumber, Long developerId);
+
+    boolean existsByEmailOrPhoneNumber(String email, String phoneNumber);
+
+    // ─── Custom JPQL Queries ──────────────────────────────────────
 
     /**
-     * Custom JPQL query for skill-based search.
-     * JPQL (Java Persistence Query Language) uses entity class names and field names,
-     * not table/column names.
-     *
-     * This query:
-     *   - Selects distinct Developer objects
-     *   - Joins on the skills collection
-     *   - Filters where skill name matches (case insensitive)
+     * Case-insensitive skill-based search using JPQL entity/property names.
+     * Uses DISTINCT to avoid duplicate Developer rows when joining the skills collection.
      */
-    @Query("SELECT DISTINCT d FROM Developer d JOIN d.skills s WHERE LOWER(s) = LOWER(:skillName)")
-    public List<Developer> getDeveloperBySkill(@Param("skillName") String skill);
+    @Query("SELECT DISTINCT d FROM Developer d JOIN d.skills s WHERE LOWER(s.name) = LOWER(:skillName)")
+    List<Developer> getDeveloperBySkill(@Param("skillName") String skill);
+
+    /**
+     * Paginated/bounded case-insensitive skill-based search.
+     */
+    @Query("SELECT DISTINCT d FROM Developer d JOIN d.skills s WHERE LOWER(s.name) = LOWER(:skillName)")
+    List<Developer> getDeveloperBySkill(@Param("skillName") String skill, Pageable pageable);
+
+    /**
+     * Paginated/bounded case-insensitive skill + name substring search.
+     */
+    @Query("SELECT DISTINCT d FROM Developer d JOIN d.skills s " +
+            "WHERE LOWER(s.name) = LOWER(:skillName) " +
+            "AND LOWER(d.name) LIKE LOWER(CONCAT('%', :name, '%'))")
+    List<Developer> getDeveloperBySkillAndName(
+            @Param("skillName") String skill,
+            @Param("name") String name,
+            Pageable pageable);
 
     /**
      * Native SQL query (using actual table/column names, not entity names).
      * Use when JPQL can't express what you need.
      */
-    @Query(value = "SELECT COUNT(*) FROM developers WHERE email = :email AND " +
-            "phone_number = :phoneNumber", nativeQuery = true)
-    Optional<Developer> findByEmailAndPhoneNumber(String email, String phoneNumber);
+    @Query(value = "SELECT * FROM developers WHERE developer_email = :email AND " +
+            "developer_phone_number = :phoneNumber", nativeQuery = true)
+    Optional<Developer> findByEmailAndPhoneNumber(
+            @Param("email") String email,
+            @Param("phoneNumber") String phoneNumber);
 
 }
